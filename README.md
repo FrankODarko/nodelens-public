@@ -190,3 +190,7 @@ Event ReceiveBeginPlay
 
 - `nodelens.html` + the `nl-*.css` / `nl-*.js` files — **No build step, no dependencies, no server.** Open `nodelens.html` in any browser. The JS is plain ordered `<script>` tags (not ES modules) so it still works over `file://`; all functions share global scope. Uses Google Fonts (Share Tech Mono, Barlow) via CDN. AI features require a Gemini API key (entered in Settings).
 - `asset_inspector.py` — Runs inside UE5's embedded Python (3.x). No external dependencies.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
