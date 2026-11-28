@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NodeLens — AI Proposal (scaffold)</title>
+<!-- Reuse the main app's styles read-only so the real graph renders identically. -->
+<link rel="stylesheet" href="../nl-shell.css">
+<link rel="stylesheet" href="../nl-parser.css">
+<link rel="stylesheet" href="../nl-modals.css">
+<link rel="stylesheet" href="../nl-inspector.css">
+<link rel="stylesheet" href="nl-proposal.css">
+</head>
+<body>
+
+<header class="prop-header">
+  <h1>Node<span>Lens</span> · AI Proposal</h1>
+  <span class="tag">scaffold — deterministic core, no AI yet</span>
+</header>
+
+<div class="prop-grid">
+  <section class="prop-pane">
+    <h2>Current graph (paste UE Blueprint T3D)</h2>
+    <textarea id="prop-current-input" placeholder="Paste copied Blueprint nodes here, then Parse..."></textarea>
+    <button class="prop-btn" onclick="_propParseCurrent()">Parse current</button>
+  </section>
+
+  <section class="prop-pane">
+    <h2>AI proposal (paste the AI reply — must contain a ```nodelens block)</h2>
+    <textarea id="prop-ai-input" placeholder="Paste the AI's reply here...">Here's how I'd add a stamina drain:
+
+```nodelens
+# add a stamina drain on sprint
+ADD [VARGET] Get Stamina
+ADD [FUNCTION] Subtract (B=5.0)
+ADD [VARSET] Set Stamina
+CONNECT Get Stamina.Value -> Subtract.A
+CONNECT Subtract.ReturnValue -> Set Stamina.Value
+SET Subtract.B = 5.0
+```
+</textarea>
+    <button class="prop-btn" onclick="_propApply()">Parse proposal</button>
+  </section>
+</div>
+
+<div class="prop-status" id="prop-status">Paste a Blueprint on the left and hit "Parse current" — the real NodeLens graph renders below so you can confirm the paste reflects correctly. Then apply a proposal to see the Current | Proposed diff.</div>
+
+<!-- Real NodeLens graph renders here (renderGraphView writes into #output). -->
+<h2 class="prop-section-label">Parsed graph (live NodeLens view)</h2>
+<div id="output"></div>
+
+<h2 class="prop-section-label">Proposal diff</h2>
+<div class="prop-render" id="prop-render"></div>
+
+<details class="prop-debug-wrap"><summary>proposed graph JSON (debug)</summary><pre class="prop-debug" id="prop-debug"></pre></details>
+
+<!-- Core app, reused read-only. This page never edits nodelens.html.
+     Full stack loaded (like tests.html) so every function the graph view touches exists. -->
+<script src="../nl-core.js"></script>
+<script src="../nl-ai.js"></script>
+<script src="../nl-parsers.js"></script>
+<script src="../nl-graph.js"></script>
+<script src="../nl-history.js"></script>
+<script src="../nl-inspector.js"></script>
+<script src="nl-proposal.js"></script>
+</body>
+</html>

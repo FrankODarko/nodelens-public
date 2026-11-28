@@ -1,0 +1,28 @@
+# === Claude Code / IDE state ===
+.claude/
+.vscode/
+*.code-workspace
+
+# === UE5 inspector output (regenerated every run) ===
+inspector_output.txt
+nodelens_debug.log
+
+# === Scratch folders (raw UE copies, screenshots, test dumps) ===
+animbpfolder/
+bp graphs/
+
+# === Python ===
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# === OS noise ===
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# === Release snapshots (created via `git archive`, not source) ===
+nodelens-v*.zip

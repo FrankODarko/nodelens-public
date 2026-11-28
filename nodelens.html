@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NodeLens — UE5 AI Toolkit</title>
+<link rel="stylesheet" href="nl-shell.css">
+<link rel="stylesheet" href="nl-parser.css">
+<link rel="stylesheet" href="nl-modals.css">
+<link rel="stylesheet" href="nl-inspector.css">
+</head>
+<body>
+
+<!-- ═══ SPLASH ═══ -->
+<div id="splash">
+  <div class="splash-title">Node<span>Lens</span></div>
+  <div class="splash-sub">Unreal Engine AI Toolkit</div>
+  <div class="splash-ver" id="splash-version"></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     FUSION SHELL  (dock · topbar · sidebar · main · right rail · footer)
+     Each page wraps sidebar + main + right-rail; switchPage() toggles them.
+══════════════════════════════════════════════════════════════════ -->
+<div class="app">
+
+  <!-- ── DOCK (icon nav, full height left) ── -->
+  <aside class="dock glass">
+    <div class="dock-logo">NL</div>
+    <button class="dock-btn active" id="ptab-nodes" onclick="switchPage('nodes')" title="Blueprint Parser">⌁</button>
+    <button class="dock-btn" id="ptab-inspector" onclick="switchPage('inspector')" title="Asset Inspector">▤</button>
+    <div class="dock-spacer"></div>
+    <button class="dock-btn" id="feedback-btn" onclick="openFeedback()" title="Send Feedback">✎</button>
+    <button class="dock-btn" id="settings-btn" onclick="openSettings()" title="AI Settings">⚙</button>
+  </aside>
+
+  <!-- ── TOPBAR ── -->
+  <header class="topbar">
+    <div class="brand">Node<span>Lens</span></div>
+    <nav class="topbar-menu">
+      <button class="topbar-tab active" id="topbar-tab-parser" onclick="switchPage('nodes')">Blueprint Parser</button>
+      <button class="topbar-tab" id="topbar-tab-inspector" onclick="switchPage('inspector')">Asset Inspector</button>
+    </nav>
+    <div class="topbar-status">
+      <span class="pulse"></span>
+      <span class="topbar-status-text">AI</span>
+      <span class="ai-model-badge" id="ai-badge"></span>
+    </div>
+  </header>
+
+  <!-- ═════ BLUEPRINT PARSER PAGE ═════ -->
+  <div class="page-frame" id="page-nodes">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar glass">
+      <div class="project-card">
+        <h2>UE Toolkit</h2>
+        <p>Parse copied Blueprint graphs and package the result for AI analysis.</p>
+      </div>
+
+      <div class="section-title">Parse Mode</div>
+      <div class="tree" id="parse-mode-tree">
+        <div class="tree-row blue active" data-mode="bp"   onclick="__nlPickMode(this)"><span class="ico">BP</span> Blueprint</div>
+        <div class="tree-row blue"        data-mode="animbp" onclick="__nlPickMode(this)"><span class="ico">AB</span> AnimBP</div>
+        <div class="tree-row green"       data-mode="pcg"   onclick="__nlPickMode(this)"><span class="ico">PCG</span> PCG Graph</div>
+        <div class="tree-row orange"      data-mode="material" onclick="__nlPickMode(this)"><span class="ico">M</span> Material</div>
+        <div class="tree-row blue"        data-mode="controlrig" onclick="__nlPickMode(this)"><span class="ico">CR</span> Control Rig</div>
+        <div class="tree-row"             data-mode="widget" onclick="__nlPickMode(this)"><span class="ico">UMG</span> Widget Hierarchy</div>
+      </div>
+      <!-- Hidden select kept for JS compat (onParseModeChange reads its value) -->
+      <select id="parse-mode" style="display:none;" onchange="onParseModeChange()">
+        <option value="bp">Blueprint</option>
+        <option value="animbp">AnimBP</option>
+        <option value="pcg">PCG Graph</option>
+        <option value="material">Material Graph</option>
+        <option value="controlrig">Control Rig</option>
+        <option value="widget">Widget Hierarchy</option>
+      </select>
+
+      <div class="section-title compact-output-view">Output View</div>
+      <div class="tree" id="output-view-tree">
+        <div class="tree-row active" data-tab="plain"   onclick="switchTab('plain'); __nlSyncTabTree();">Plain Text</div>
+        <div class="tree-row"        data-tab="graph"   onclick="switchTab('graph'); __nlSyncTabTree();">Graph View</div>
+        <div class="tree-row"        data-tab="history" onclick="switchTab('history'); __nlSyncTabTree();">History</div>
+        <div class="tree-row back"   data-tab="visual"  onclick="switchTab('visual'); __nlSyncTabTree();">Visual</div>
+        <div class="tree-row back"   data-tab="diff"    onclick="switchTab('diff'); __nlSyncTabTree();">Diff</div>
+      </div>
+
+      <div class="section-title">Engine</div>
+      <select id="ue-version" class="sidebar-select" onchange="setUEVersion(this.value)" title="UE version you're copying from. Tags stored parse failures so we can tell if failures cluster on a version. Flip this when you switch engines.">
+        <option value="5.7">UE 5.7</option>
+        <option value="5.8">UE 5.8</option>
+      </select>
+
+      <div class="toolbox">
+        <button class="mini-btn primary" onclick="parse()">⚡ Parse</button>
+        <button class="mini-btn" onclick="clearInput()">Clear input</button>
+        <button class="mini-btn btn-log" onclick="toggleDebug()">View Log</button>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <main class="main-col">
+
+      <!-- mode strip: quick-pick output views -->
+      <section class="mode-strip glass">
+        <div class="mode-card mode-1" data-tab="plain" onclick="switchTab('plain'); __nlSyncTabTree();">
+          <h3>Plain Text</h3><p>AI-ready summary · paste anywhere.</p>
+        </div>
+        <div class="mode-card mode-2" data-tab="graph" onclick="switchTab('graph'); __nlSyncTabTree();">
+          <h3>Graph</h3><p>Pannable canvas with minimap.</p>
+        </div>
+        <div class="mode-card mode-3" data-tab="history" onclick="switchTab('history'); __nlSyncTabTree();">
+          <h3>History</h3><p>Recall and diff previous parses.</p>
+        </div>
+        <div class="mode-card mode-4" data-tab="visual" onclick="switchTab('visual'); __nlSyncTabTree();">
+          <h3>Visual</h3><p>Styled node cards · exec flow · pin colors.</p>
+        </div>
+      </section>
+
+      <!-- viewport (#output) -->
+      <section class="viewport panel output-panel">
+        <div class="viewport-head panel-header">
+          <div class="dot orange"></div>
+          <span class="viewport-title">AI-Ready Output</span>
+          <div class="mode-tabs viewport-tabs">
+            <div class="tab active" id="tab-plain"   onclick="switchTab('plain')">Plain Text</div>
+            <div class="tab"        id="tab-graph"   onclick="switchTab('graph')">Graph</div>
+            <div class="tab"        id="tab-history" onclick="switchTab('history')">History</div>
+            <div class="tab back"   id="tab-visual"  onclick="switchTab('visual')">Visual</div>
+            <div class="tab back"   id="tab-diff"    onclick="switchTab('diff')">Diff</div>
+          </div>
+        </div>
+        <div class="parser-search" id="parser-search" style="display:none;">
+          <input type="text" id="parser-search-input" placeholder="Search nodes, pins, variables..." oninput="parserSearch()">
+          <span class="parser-search-count" id="parser-search-count"></span>
+          <button class="parser-search-clear" onclick="clearParserSearch()">✕</button>
+        </div>
+        <div id="output">
+          <div class="empty-state">
+            <div class="empty-icon">◈</div>
+            <p>Paste your Blueprint nodes in the console below and hit <b>Parse</b>.<br>The output will be formatted for direct AI consumption.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="btn-copy" id="btn-copy-main" onclick="copyOutput()">⎘ Copy for AI</button>
+          <span class="selection-chip" id="selection-chip" style="display:none;" onclick="clearGraphSelection()" title="Box-select in Graph view scopes Copy/Save to the selected nodes. Click this to clear.">0 selected ✕</span>
+          <button class="btn-save" onclick="saveOutputAsTxt()">💾 Save .txt</button>
+          <label class="toolbar-toggle" title="Include per-node details in Plain Text output. Off = leaner payload.">
+            <input type="checkbox" id="pt-include-details" checked onchange="toggleIncludeNodeDetails()"> node details
+          </label>
+          <label class="toolbar-toggle" title="Add an instruction telling the AI to use UE Blueprint Editor display names (Set Health, Branch, Get Player Character) when giving editing steps, instead of NodeLens's internal K2Node_* class names which don't appear in UE's right-click search. Off by default.">
+            <input type="checkbox" id="pt-ue-terms" onchange="toggleUseUEEditorTerms()"> UE editor terms
+          </label>
+          <span class="pt-size-hint" id="pt-size-hint" title=""></span>
+          <span class="parse-warning-chip" id="parse-warning-chip" style="display:none;" onclick="showUnparsedBlocks()" title="Click to see raw T3D blocks the parser couldn't handle.">⚠ 0 unparsed</span>
+          <span class="parse-warning-chip custom-fn-chip" id="custom-fn-chip" style="display:none;" onclick="openLinkedBodies()" title="This graph calls custom functions defined elsewhere in the same Blueprint. Their bodies aren't included in the paste. Click to paste each body separately so the AI gets the full picture.">🔗 0 custom fn</span>
+          <span class="stats" id="output-stats"></span>
+        </div>
+        <!-- Output scroll-to-top: anchored to this viewport's bottom-right corner. -->
+        <button class="btn-top" id="btn-top" onclick="scrollToTop()" title="Scroll output to top" aria-label="Scroll output to top">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path d="M12 5 L12 20 M12 5 L5 12 M12 5 L19 12" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          </svg>
+        </button>
+      </section>
+
+      <!-- console (input only — output is in viewport) -->
+    </main>
+
+    <!-- RIGHT RAIL -->
+    <aside class="right glass raw-rail" id="raw-rail">
+      <div class="right-head raw-head">
+        <h2>Raw Blueprint Input</h2>
+        <button class="rail-collapse-btn" type="button" onclick="__nlToggleRawRail()" title="Collapse raw input">Collapse</button>
+      </div>
+      <div class="raw-rail-body">
+        <textarea id="input" placeholder="Paste your copied UE5 Blueprint nodes here (Ctrl+C from BP editor)..."></textarea>
+      </div>
+      <div class="raw-rail-footer">
+        <span class="stats" id="input-stats"></span>
+        <button class="mini-btn primary" onclick="parse()">Parse</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat"><b id="rr-nodes">—</b><span>Nodes</span></div>
+        <div class="stat"><b id="rr-conns">—</b><span>Connections</span></div>
+        <div class="stat"><b id="rr-vars">—</b><span>Variables</span></div>
+        <div class="stat"><b id="rr-coverage">—</b><span>Coverage</span></div>
+      </div>
+      <div class="audit">
+        <div class="audit-card" id="rr-card-unparsed" style="display:none;">
+          <h3>⚠ Unparsed Blocks</h3>
+          <p>Click the <b>⚠ unparsed</b> chip in the toolbar to inspect raw T3D blocks. They are still appended to the AI payload as-is.</p>
+        </div>
+        <div class="audit-card">
+          <h3>✦ AI Provider</h3>
+          <p>Pick Gemini, OpenAI, Claude, or copy-only in <b>⚙ AI Settings</b>.</p>
+        </div>
+        <div class="audit-card">
+          <h3>▤ Asset Inspector</h3>
+          <p>Run <code>asset_inspector.py</code> in UE5, then load the output text on the Inspector page.</p>
+        </div>
+      </div>
+      <div class="timeline">
+        <div class="step"><span class="dot-pip"></span><div><h4>Paste UE clipboard</h4><p>Copy nodes from the BP editor.</p></div></div>
+        <div class="step"><span class="dot-pip"></span><div><h4>Parse into cards</h4><p>Visual, plain, graph — pick a view.</p></div></div>
+        <div class="step"><span class="dot-pip"></span><div><h4>Send to AI</h4><p>Copy the prompt into your AI chat.</p></div></div>
+      </div>
+    </aside>
+  </div>
+  <!-- ═════ END BLUEPRINT PARSER PAGE ═════ -->
+
+
+  <!-- ═════ ASSET INSPECTOR PAGE ═════ -->
+  <div class="page-frame" id="page-inspector" style="display:none;">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar glass">
+      <div class="project-card">
+        <h2>Asset Inspector</h2>
+        <p>Inspect UE assets with reflection. Build a focused AI context from the dump.</p>
+      </div>
+
+      <!-- Run in UE5: the script command + Asset Browser toggle live in the
+           sidebar so they are always visible without occupying the main column. -->
+      <div class="section-title">Run in UE5</div>
+      <div class="setup-block">
+        <p class="setup-hint">In the UE Output Log (switch to <b>Cmd</b> mode), paste:</p>
+        <div class="script-box insp-script-inline">
+          <code id="insp-script-cmd" contenteditable="true" spellcheck="false" oninput="saveScriptPath()">py "&lt;paste full path here&gt;\asset_inspector.py"</code>
+          <button class="btn-copy-sm" onclick="copyScript()" title="Copy command">Copy</button>
+        </div>
+        <label class="insp-script-flag" title="Off = snappy extraction (skips AssetRegistry scan).">
+          <input type="checkbox" id="insp-include-browser" checked onchange="toggleIncludeBrowser()">
+          <span>Include Asset Browser</span>
+          <span class="insp-script-flag-hint">(can be slow)</span>
+        </label>
+        <div class="load-status" id="load-status"></div>
+      </div>
+
+      <div class="section-title">AI Preset</div>
+      <div class="tree" id="insp-preset-tree">
+        <div class="tree-row blue active" data-preset="explain"   onclick="__nlPickPreset(this)">Explain this asset</div>
+        <div class="tree-row green"       data-preset="optimize"  onclick="__nlPickPreset(this)">Optimize for performance</div>
+        <div class="tree-row orange"      data-preset="naming"    onclick="__nlPickPreset(this)">Critique variable naming</div>
+        <div class="tree-row"             data-preset="redundancy" onclick="__nlPickPreset(this)">Find redundant properties</div>
+        <div class="tree-row blue"        data-preset="cpp"       onclick="__nlPickPreset(this)">Translate to C++</div>
+        <div class="tree-row"             data-preset="teach"     onclick="__nlPickPreset(this)">Explain for a beginner</div>
+      </div>
+      <!-- Hidden select kept for JS compat (runInspectorExplain reads its value) -->
+      <select id="insp-ai-preset" style="display:none;" class="insp-ai-preset">
+        <option value="explain">Explain this asset</option>
+        <option value="optimize">Optimize for performance</option>
+        <option value="naming">Critique variable naming</option>
+        <option value="redundancy">Find redundant properties</option>
+        <option value="cpp">Translate to C++</option>
+        <option value="teach">Explain for a beginner</option>
+      </select>
+
+      <!-- Sidebar "View" tree kept hidden — viewport tabs are the canonical view picker. -->
+      <div class="section-title compact-output-view">View</div>
+      <div class="tree" id="insp-view-tree" hidden>
+        <div class="tree-row active" data-itab="formatted" onclick="switchInspectorTab('formatted'); __nlSyncInspTree();">Formatted</div>
+        <div class="tree-row"        data-itab="ai"        onclick="switchInspectorTab('ai'); __nlSyncInspTree();">Plain Text</div>
+        <div class="tree-row"        data-itab="explain"   onclick="switchInspectorTab('explain'); __nlSyncInspTree();">AI Explain</div>
+      </div>
+
+      <input type="file" id="inspector-file-input" accept=".txt" style="display:none" onchange="handleInspectorFile(event)">
+      <div class="toolbox">
+        <button class="mini-btn primary" onclick="openInspectorPicker()">📂 Load .txt</button>
+        <button class="mini-btn" id="btn-refresh" onclick="refreshInspectorFile()" title="Reload last file">↻ Refresh</button>
+        <button class="mini-btn" onclick="clearInspector()">Clear</button>
+        <button class="mini-btn btn-log" onclick="toggleDebug()">View Log</button>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN: just the Inspector Output viewport, full height. -->
+    <main class="main-col">
+      <section class="viewport panel output-panel">
+        <div class="viewport-head panel-header">
+          <div class="dot orange"></div>
+          <span class="viewport-title">Inspector Output</span>
+          <div class="mode-tabs viewport-tabs">
+            <div class="tab active" id="itab-formatted" onclick="switchInspectorTab('formatted')">Formatted</div>
+            <div class="tab"        id="itab-ai"        onclick="switchInspectorTab('ai')">Plain Text</div>
+            <div class="tab"        id="itab-explain"   onclick="switchInspectorTab('explain')">AI Explain</div>
+          </div>
+        </div>
+        <!-- Search + Sort + Select-All consolidated next to the output they affect. -->
+        <div class="insp-search">
+          <input type="text" id="insp-search-input" placeholder="Search components, variables, properties..." oninput="inspectorSearch()">
+          <span class="insp-search-count" id="insp-search-count"></span>
+          <button class="insp-search-clear" onclick="clearInspectorSearch()">✕</button>
+          <span class="insp-search-sep">·</span>
+          <span class="insp-sort-label">Sort:</span>
+          <select id="insp-sort" class="insp-sort-select" onchange="onInspectorSort()">
+            <option value="default">Default</option>
+            <option value="alpha">A → Z</option>
+            <option value="alpha-desc">Z → A</option>
+            <option value="type">By Type</option>
+          </select>
+          <label class="insp-select-all" onclick="toggleSelectAll()">
+            <input type="checkbox" id="insp-select-all-cb" checked style="accent-color:var(--accent);cursor:pointer;"> All ☑
+          </label>
+        </div>
+        <div id="inspector-output">
+          <div class="empty-state">
+            <div class="empty-icon">⬡</div>
+            <p>Load the inspector output file to see results here.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <button class="btn-copy" onclick="copyInspectorOutput()">⎘ Copy for AI</button>
+          <button class="btn-ai" id="btn-insp-explain" onclick="runInspectorExplain()" disabled title="Ask AI with the selected preset">🔮 Ask AI</button>
+          <span class="stats" id="inspector-output-stats"></span>
+        </div>
+      </section>
+    </main>
+
+    <!-- RIGHT RAIL: Inspector Preview (raw .txt context for the loaded asset). -->
+    <aside class="right glass insp-preview-rail">
+      <div class="right-head">
+        <h2>Inspector Preview</h2>
+        <span class="stats" id="inspector-input-stats"></span>
+      </div>
+      <div class="inspector-preview" id="inspector-preview">
+        <div class="empty-state">
+          <div class="empty-icon">⬡</div>
+          <p>Waiting for output file...<br><span class="empty-sub">Run the script in UE, then Load .txt to see the raw dump preview here.</span></p>
+        </div>
+      </div>
+    </aside>
+  </div>
+  <!-- ═════ END ASSET INSPECTOR PAGE ═════ -->
+
+
+  <!-- ── FOOTER ── -->
+  <footer class="footer">
+    <div><span class="kbd">Ctrl</span>+<span class="kbd">V</span> paste · <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> parse · click cards or sidebar to switch view</div>
+    <div id="footer-version">NodeLens · UE5 → AI</div>
+  </footer>
+
+</div>
+<!-- ═══ END APP SHELL ═══ -->
+
+
+<!-- ═══ FEEDBACK MODAL ═══ -->
+<div class="modal-overlay" id="feedback-modal" onclick="if(event.target===this)closeFeedback()">
+  <div class="modal feedback-modal">
+    <div class="modal-title">✎ Send Feedback</div>
+
+    <div class="modal-label">Type</div>
+    <select class="modal-input" id="fb-type">
+      <option value="bug">🐞 Bug — something's broken</option>
+      <option value="feature">✨ Feature request</option>
+      <option value="question">❓ Question</option>
+      <option value="other">📝 Other</option>
+    </select>
+
+    <div class="modal-label" style="margin-top:14px;">Title</div>
+    <input type="text" class="modal-input" id="fb-title" maxlength="120" placeholder="Short summary (e.g. 'Inspector crashes on empty file')">
+
+    <div class="modal-label" style="margin-top:14px;">Description</div>
+    <textarea class="modal-input modal-textarea" id="fb-body" rows="6" maxlength="4000" placeholder="What happened / what you'd like to see. Steps to reproduce are gold."></textarea>
+
+    <label class="modal-toggle" style="margin-top:14px;">
+      <input type="checkbox" id="fb-attach-ctx">
+      <span class="modal-toggle-label">Attach current context</span>
+      <span class="modal-toggle-hint">Includes your parsed Blueprint and/or loaded inspector output. Review before posting — don't attach if it contains anything private.</span>
+    </label>
+
+    <div class="fb-honeypot" aria-hidden="true">
+      <label>Leave this field empty: <input type="text" id="fb-hp" tabindex="-1" autocomplete="off"></label>
+    </div>
+
+    <div id="fb-status" class="modal-status"></div>
+    <div class="modal-hint" style="margin-top:10px;">
+      Clicking <b>Send</b> opens GitHub with the issue pre-filled — no data is sent until you post.
+    </div>
+    <div class="modal-actions">
+      <button class="btn-clear" onclick="closeFeedback()">Cancel</button>
+      <button class="btn-save" onclick="copyFeedbackReport()">Copy report</button>
+      <button class="btn-parse" onclick="submitFeedback()">Send →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ UNPARSED BLOCKS MODAL ═══ -->
+<div class="modal-overlay" id="unparsed-modal" onclick="if(event.target===this)closeUnparsedModal()">
+  <div class="modal unparsed-modal">
+    <div class="modal-title">⚠ Unparsed Blocks</div>
+    <div class="modal-hint" style="margin-bottom:10px;">
+      These raw T3D blocks weren't recognized by the regex parser. They're still included in the AI payload as-is (under <code>--- UNPARSED (raw T3D) ---</code>).
+    </div>
+    <div id="unparsed-list" class="unparsed-list"></div>
+    <div id="coverage-section" class="coverage-section"></div>
+    <div class="modal-actions">
+      <button class="btn-copy" onclick="exportFailureLog()" title="Export the all-time failure log (raw samples + UE version + counts) as JSON. Attach it to a bug report">⬇ Export failures</button>
+      <button class="btn-clear" onclick="closeUnparsedModal()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ LINKED FUNCTION BODIES MODAL ═══ -->
+<div class="modal-overlay" id="linked-bodies-modal" onclick="if(event.target===this)closeLinkedBodies()">
+  <div class="modal linked-bodies-modal">
+    <div class="modal-title">🔗 Linked Function Bodies</div>
+    <div class="modal-hint" style="margin-bottom:10px;">
+      This graph calls one or more functions defined in the same Blueprint. UE's clipboard only copies the call site — the function body lives in a separate graph. Paste each body below and NodeLens will inline it into the AI payload as a <code>=== CUSTOM FUNCTION BODY ===</code> section.
+      <br><br>
+      To get a body in UE: open the My Blueprint panel, double-click the function, select all the nodes inside, Ctrl+C, then paste here.
+    </div>
+    <div id="linked-bodies-list" class="linked-bodies-list"></div>
+    <div class="modal-actions">
+      <button class="btn-clear" onclick="clearAllLinkedBodies()" id="btn-clear-linked-all" style="display:none;">Clear all</button>
+      <button class="btn-parse" onclick="closeLinkedBodies()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ SETTINGS MODAL ═══ -->
+<div class="modal-overlay" id="settings-modal" onclick="if(event.target===this)closeSettings()">
+  <div class="modal">
+    <div class="modal-title">⚙ AI Settings</div>
+    <div class="modal-label">AI Provider</div>
+    <select class="modal-input" id="ai-provider-select" style="cursor:pointer;" onchange="onProviderChange()">
+      <option value="gemini">Google Gemini (free tier available)</option>
+      <option value="openai">OpenAI (GPT-4o, ChatGPT)</option>
+      <option value="anthropic">Anthropic (Claude)</option>
+      <option value="copy">Copy prompt only (use any provider)</option>
+    </select>
+
+    <div class="modal-label" id="api-key-label" style="margin-top:16px; display:none;">API Key</div>
+    <input type="password" class="modal-input" id="api-key-input" placeholder="Paste your API key here..." style="display:none;">
+    <div class="modal-hint" id="api-hint" style="display:none; margin-bottom:16px;"></div>
+
+    <div class="modal-label" id="ai-model-label" style="margin-top:16px; display:none;">Model</div>
+    <select class="modal-input" id="ai-model-select" style="cursor:pointer; display:none;">
+    </select>
+    <div class="modal-hint" id="model-hint" style="display:none; margin-bottom:16px;"></div>
+
+    <label class="modal-toggle" style="margin-top:16px;">
+      <input type="checkbox" id="debug-enabled-toggle" onchange="toggleDebugEnabled(this.checked)">
+      <span class="modal-toggle-label">Enable debug logging</span>
+      <span class="modal-toggle-hint">Records parse steps, API calls, and errors. Saved in this browser only.</span>
+    </label>
+
+    <div id="settings-status" class="modal-status"></div>
+    <div class="modal-actions">
+      <button class="btn-clear" onclick="clearApiKey()">Clear Key</button>
+      <button class="btn-save" onclick="testApiKey()">Test Key</button>
+      <button class="btn-parse" onclick="saveSettings()">Save</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ═══ FLOATING BUTTONS ═══ -->
+<!-- #btn-top (output scroll-up) now lives inside the output viewport panel so it
+     anchors to that panel's corner, not the window. Only the raw-input button is
+     window-floating (anchored to the right rail). -->
+<button class="btn-top btn-top-input" id="btn-top-input" onclick="scrollInputToTop()" title="Scroll raw input to top" aria-label="Scroll raw input to top">
+  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <path d="M12 5 L12 20 M12 5 L5 12 M12 5 L19 12" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </svg>
+</button>
+
+<div class="copied-toast" id="toast">Copied to clipboard!</div>
+
+<!-- Debug Log Panel -->
+<div class="debug-panel" id="debug-panel">
+  <div class="debug-header">
+    <span>NodeLens Debug Log <span class="debug-hint">(Save → drop <code>nodelens_debug.log</code> next to nodelens.html)</span></span>
+    <div><button onclick="saveDebugLog()" title="Download log">Save</button> <button onclick="clearDebugLog()">Clear</button> <button onclick="copyDebugLog()">Copy</button> <button onclick="toggleDebug()">✕</button></div>
+  </div>
+  <div class="debug-log" id="debug-log"></div>
+</div>
+
+<script>
+// ═════════════════════════════════════════════════════════════════
+// UI-only helpers for the fusion shell. Don't touch the nl-*.js app files.
+// All these are tiny adapters that route shell clicks → existing JS.
+// ═════════════════════════════════════════════════════════════════
+
+// Sidebar parse-mode tree → drives the hidden #parse-mode <select>
+function __nlPickMode(row){
+  const mode = row.dataset.mode;
+  const sel  = document.getElementById('parse-mode');
+  sel.value = mode;
+  document.querySelectorAll('#parse-mode-tree .tree-row').forEach(r => r.classList.toggle('active', r === row));
+  if (typeof onParseModeChange === 'function') onParseModeChange();
+}
+
+// Sidebar inspector preset tree → drives the hidden #insp-ai-preset <select>
+function __nlToggleRawRail(){
+  const page = document.getElementById('page-nodes');
+  if (!page) return;
+  const collapsed = page.classList.toggle('raw-collapsed');
+  const btn = page.querySelector('.rail-collapse-btn');
+  if (btn) btn.textContent = collapsed ? 'Input' : 'Collapse';
+  if (typeof window._refreshTopButtons === 'function') window._refreshTopButtons();
+  if (window._graphConnections && typeof drawGraphWires === 'function') {
+    requestAnimationFrame(() => drawGraphWires(window._graphConnections));
+  }
+}
+
+function __nlPickPreset(row){
+  const p = row.dataset.preset;
+  const sel = document.getElementById('insp-ai-preset');
+  sel.value = p;
+  document.querySelectorAll('#insp-preset-tree .tree-row').forEach(r => r.classList.toggle('active', r === row));
+}
+
+// Keep sidebar "Output View" tree + mode-strip cards in sync with whichever
+// output tab the JS chose. Polled-ish: we just call after every switchTab.
+function __nlSyncTabTree(){
+  // The actual active tab is whichever .tab.active sits inside .viewport-tabs
+  const activeTab = document.querySelector('.viewport-tabs .tab.active');
+  if (!activeTab) return;
+  const tabId = activeTab.id; // e.g. 'tab-visual' → 'visual'
+  const which = tabId.replace(/^tab-/, '');
+  document.querySelectorAll('#output-view-tree .tree-row').forEach(r =>
+    r.classList.toggle('active', r.dataset.tab === which));
+  document.querySelectorAll('.mode-strip .mode-card').forEach(c =>
+    c.classList.toggle('active', c.dataset.tab === which));
+}
+
+function __nlSyncInspTree(){
+  const t = document.querySelector('.viewport-tabs .tab.active');
+  if (!t) return;
+  const which = t.id.replace(/^itab-/, '');
+  document.querySelectorAll('#insp-view-tree .tree-row').forEach(r =>
+    r.classList.toggle('active', r.dataset.itab === which));
+}
+
+// Page → topbar tab sync (in addition to the dock buttons that the JS already updates)
+(function(){
+  const orig = window.switchPage;
+  if (typeof orig === 'function') return; // guard if defined later
+  // We don't redefine — switchPage (in nl-history.js) already toggles ptab-* classes.
+  // We just observe the page divs and mirror the active state to topbar tabs.
+})();
+document.addEventListener('click', e => {
+  const t = e.target.closest('.topbar-tab,.dock-btn');
+  if (!t) return;
+  const isParser = t.id === 'topbar-tab-parser' || t.id === 'ptab-nodes';
+  const isInsp   = t.id === 'topbar-tab-inspector' || t.id === 'ptab-inspector';
+  if (!isParser && !isInsp) return;
+  document.getElementById('topbar-tab-parser').classList.toggle('active', isParser);
+  document.getElementById('topbar-tab-inspector').classList.toggle('active', isInsp);
+});
+
+// Update right-rail stats whenever output-stats text changes (lightweight observer)
+(function(){
+  const out = document.getElementById('output-stats');
+  if (!out) return;
+  const updateRR = () => {
+    const txt = out.textContent || '';
+    const n   = txt.match(/(\d+)\s*nodes?/i);   if (n)   document.getElementById('rr-nodes').textContent = n[1];
+    const c   = txt.match(/(\d+)\s*conn/i);     if (c)   document.getElementById('rr-conns').textContent = c[1];
+    const v   = txt.match(/(\d+)\s*vars?/i);    if (v)   document.getElementById('rr-vars').textContent = v[1];
+    const cov = txt.match(/(\d+)%/);            if (cov) document.getElementById('rr-coverage').textContent = cov[1] + '%';
+  };
+  new MutationObserver(updateRR).observe(out, { childList:true, characterData:true, subtree:true });
+})();
+
+// Sync sidebar Output View tree + mode-strip whenever the active viewport tab changes,
+// regardless of whether the click came from our shell handlers or from the app scripts themselves
+// (e.g. parse() auto-switches to 'plain' from non-render tabs).
+(function(){
+  const tabsHost = document.querySelector('.page-frame:not([style*="none"]) .viewport-tabs') || document.querySelector('.viewport-tabs');
+  if (!tabsHost) return;
+  const observer = new MutationObserver(() => {
+    const active = document.querySelector('.viewport-tabs .tab.active');
+    if (!active) return;
+    const id = active.id || '';
+    if (id.startsWith('tab-')) {
+      const which = id.slice(4);
+      document.querySelectorAll('#output-view-tree .tree-row').forEach(r =>
+        r.classList.toggle('active', r.dataset.tab === which));
+      document.querySelectorAll('.mode-strip .mode-card').forEach(c =>
+        c.classList.toggle('active', c.dataset.tab === which));
+    } else if (id.startsWith('itab-')) {
+      const which = id.slice(5);
+      document.querySelectorAll('#insp-view-tree .tree-row').forEach(r =>
+        r.classList.toggle('active', r.dataset.itab === which));
+    }
+  });
+  // Observe both pages' viewport-tabs (one is hidden — that's fine)
+  document.querySelectorAll('.viewport-tabs').forEach(host => {
+    observer.observe(host, { attributes:true, attributeFilter:['class'], subtree:true });
+  });
+})();
+</script>
+
+<!-- NodeLens app logic — split from the old monolithic nodelens.js.
+     Load order = original source order (all functions are global; order only
+     matters for the handful of top-level statements). See README "Tech". -->
+<script src="nl-core.js"></script>
+<script src="nl-ai.js"></script>
+<script src="nl-parsers.js"></script>
+<script src="nl-graph.js"></script>
+<script src="nl-history.js"></script>
+<script src="nl-inspector.js"></script>
+</body>
+</html>
